@@ -2144,7 +2144,7 @@ case 'preview-signin':closeModal(false);UI.surface='web';UI.signedIn=false;UI.pa
 case 'demo-signin':closeModal(false);UI.surface='web';UI.signedIn=true;UI.page='home';render(false);break;
 case 'download-html':exportHTML();break;
 case 'reset':openModal('Reset this demo?',`<p class="muted">This clears all locally saved changes, including services, quotes, credits, referrals, plans, documents, reminders and support activity, and restores the sample workspace.</p><div class="dialog-actions">${btn('Keep my changes','close')}${btn('Reset demo','confirm-reset','','danger','refresh')}</div>`,true,'reset');break;
-case 'confirm-reset':closeModal(false);S=seed();UI={surface:'website',page:'home',admin:'overview',device:'ios',filter:'All',search:'',kb:'All',signedIn:true};changed('Fresh demo ready.');break;
+case 'confirm-reset':closeModal(false);brandShareAppliedFromHash='';try{if(location.hash.startsWith('#brand='))history.replaceState(null,'',location.pathname+location.search);}catch{}S=seed();UI={surface:'website',page:'home',admin:'overview',device:'ios',filter:'All',search:'',kb:'All',signedIn:true};changed('Fresh demo ready.');break;
 }});
 document.addEventListener('input',e=>{if(typeof featureInputDispatch==='function'&&featureInputDispatch(e))return;if(e.target.dataset.search){let p=e.target,sel=p.selectionStart,type=p.dataset.search;UI.search=p.value;if(type==='ticket')$('#ticket-list').innerHTML=ticketList(isAdmin());else{render();let next=$(`[data-search="${type}"]`);next?.focus({preventScroll:true});next?.setSelectionRange?.(sel,sel)}}});
 document.addEventListener('change',e=>{if(typeof featureInputDispatch==='function'&&featureInputDispatch(e))return;if(e.target.matches('[data-ticket-org]')){const f=e.target.form;if(typeof ticketPickerOrgChanged==='function')ticketPickerOrgChanged(f,e.target.value);else{const selected=f.elements.device.value;draft.org=e.target.value;f.elements.device.innerHTML=ticketDeviceOptions(draft.org,selected);draft.device=f.elements.device.value;}}if(e.target.matches('[data-book-date]')){let f=e.target.form;booking.date=e.target.value;booking.title=f.elements.title.value;booking.mode=f.elements.mode.value;if(f.elements.org)booking.org=f.elements.org.value;booking.time='';$('#booking-slots').innerHTML=bookingSlots()}});
@@ -2156,7 +2156,7 @@ case 'device-form':{if(!trimmed(data.name)||!trimmed(data.assigned)){formError(f
 case 'booking-form':{if(trimmed(data.title).length<5){formError(f,'Please describe the session in at least 5 characters.');return}if(isWeekend(data.date)){formError(f,'Please choose a weekday, Monday–Friday.');return}if(!booking.time){formError(f,'Please choose an available time.');return}if(data.date<datePlus(1)||data.date>datePlus(60)){formError(f,'Choose a date between tomorrow and 60 days from today.');return}let org=isAdmin()?data.org:S.profile.company,linked=S.tickets.find(t=>t.id===booking.ticket);if(booking.ticket&&(!linked||linked.org!==org)){formError(f,'The linked request must belong to the selected organization.');return}booking={...booking,...data,title:trimmed(data.title),step:2,org};bookingForm();break;}
 case 'profile-form':{if(!trimmed(data.name)){formError(f,'Please enter your name.');return}Object.assign(S.profile,{name:trimmed(data.name),email:trimmed(data.email),phone:trimmed(data.phone)});closeModal(false);changed('Profile saved.');break;}
 case 'prefs-form':S.prefs={email:fd.has('email'),updates:fd.has('updates')};closeModal(false);changed('Notification preferences saved.');break;
-case 'settings-form':{if(!trimmed(data.name)||!trimmed(data.phone)){formError(f,'Business name and phone are required.');return}Object.assign(S.brand,{name:trimmed(data.name),email:trimmed(data.email),phone:trimmed(data.phone)});changed('Support information saved.');break;}
+case 'settings-form':{if(!trimmed(data.name)||!trimmed(data.phone)){formError(f,'Business name and phone are required.');return}Object.assign(S.brand,{name:trimmed(data.name),email:trimmed(data.email),phone:trimmed(data.phone)});syncBrandUrlHash(S.brand);changed('Support information saved.');break;}
 case 'brand-form':if(!trimmed(data.name)){formError(f,'Please enter a business name.');return}S.brand.name=trimmed(data.name);closeModal(false);changed('Branding updated.');break;
 case 'rating-form':{if(!draft.rating){formError(f,'Please choose a rating from 1 to 5.');return}let t=S.tickets.find(t=>t.id===f.dataset.id);t.rating=draft.rating;t.feedback=trimmed(data.feedback);closeModal(false);changed('Thank you. Your feedback has been saved.');ticketDetail(t.id);break;}
 case 'consult-form':{if(!trimmed(data.name)||!trimmed(data.company)||trimmed(data.message).length<10){formError(f,'Please complete your name, company and at least 10 characters about your needs.');return}S.leads.unshift({...data,name:trimmed(data.name),company:trimmed(data.company),message:trimmed(data.message),at:stamp()});save();openModal('Demo inquiry received',`<div class="success"><span class="symbol">${icon('check')}</span><h2>Thanks, ${esc(data.name.split(' ')[0])}.</h2><p>Your sample inquiry is now visible under Admin panel → Clients. No real message was sent.</p><div class="dialog-actions">${btn('Back to proposal','close','','primary')}</div></div>`,false,'consult-success');break;}
@@ -3153,10 +3153,157 @@ const DESKORA_LOGO='data:image/svg+xml;charset=utf-8,'+encodeURIComponent('<svg 
 function brandLogo(){return /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(S.brand.logo||'')?S.brand.logo:DESKORA_LOGO;}
 featureInitializers.push(()=>{if(S.brand.deskoraMigration)return;S.brand.deskoraMigration=true;if(S.brand.name==='My Computer Guy')S.brand.name='IT Helpdesk';if(S.brand.email==='service@mycomputerguyllc.com')S.brand.email='hello@ithelpdesk.example';});
 featureInitializers.push(()=>{if(S.brand.itHelpdeskMigration)return;S.brand.itHelpdeskMigration=true;if(!S.brand.name||S.brand.name==='Deskora'||S.brand.name==='My Computer Guy')S.brand.name='IT Helpdesk';if(!S.brand.email||S.brand.email==='hello@deskora.example'||S.brand.email==='service@mycomputerguyllc.com')S.brand.email='hello@ithelpdesk.example';});
-appearance=function(){openModal('Branding',`<form id="brand-form" class="form brand-studio"><div class="brand-preview"><img src="${brandLogo()}" alt="Current brand logo"><div><strong>${esc(S.brand.name)}</strong><p>Website · Mobile · Web · Admin</p></div></div><label>Business / product name<input name="name" required maxlength="50" value="${esc(S.brand.name)}" autocomplete="organization"></label><div><label for="brand-logo-upload">Logo</label><input id="brand-logo-upload" name="logo" type="file" accept="image/png,image/jpeg,image/webp"><p class="form-help">PNG, JPG or WebP · up to 1 MB. A square or transparent logo works best.</p></div>${S.brand.logo?'<label class="check-label"><input type="checkbox" name="resetLogo">Use the default IT Helpdesk logo</label>':''}<label>Theme for the entire platform<select name="theme">${[['deskora','IT Helpdesk · Forest & ivory (default)'],['blue','Blue & navy'],['teal','Teal & green'],['slate','Indigo & slate']].map(([id,t])=>`<option value="${id}" ${S.brand.theme===id?'selected':''}>${t}</option>`).join('')}</select></label><p class="small muted">Name, logo and theme apply to Website, Mobile, Web and Admin. Your branding is saved in this browser and included when you download the current HTML.</p><button class="btn primary" type="submit">Save branding</button></form>`,true,'appearance');};
+function encodeBrandSharePayload(brand){
+  const payload={n:String(brand?.name||'IT Helpdesk').trim().slice(0,50),t:['deskora','blue','teal','slate'].includes(brand?.theme)?brand.theme:'deskora'};
+  if(brand?.logo&&/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(brand.logo))payload.l=brand.logo;
+  const bytes=new TextEncoder().encode(JSON.stringify(payload));
+  let bin='';for(let i=0;i<bytes.length;i++)bin+=String.fromCharCode(bytes[i]);
+  return btoa(bin).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+}
+function decodeBrandSharePayload(raw){
+  try{
+    let b64=String(raw||'').replace(/-/g,'+').replace(/_/g,'/');
+    while(b64.length%4)b64+='=';
+    const bin=atob(b64),bytes=new Uint8Array(bin.length);
+    for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
+    const d=JSON.parse(new TextDecoder().decode(bytes));
+    if(!d||typeof d!=='object')return null;
+    const out={};
+    if(typeof d.n==='string'&&d.n.trim())out.name=d.n.trim().slice(0,50);
+    if(['deskora','blue','teal','slate'].includes(d.t))out.theme=d.t;
+    if(typeof d.l==='string'&&/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(d.l))out.logo=d.l;
+    else out.logo='';
+    return out;
+  }catch{return null;}
+}
+function compactBrandImageDataUrl(dataUrl){
+  return new Promise(resolve=>{
+    if(!dataUrl||dataUrl.length<=6000)return resolve(dataUrl);
+    const img=new Image();
+    img.onerror=()=>resolve(dataUrl);
+    img.onload=()=>{
+      try{
+        const tries=[[128,0.84],[96,0.75],[72,0.62],[56,0.5]];
+        let best=dataUrl;
+        for(const [maxDim,q] of tries){
+          const scale=Math.min(1,maxDim/Math.max(img.naturalWidth,img.naturalHeight));
+          const w=Math.max(16,Math.round(img.naturalWidth*scale)),h=Math.max(16,Math.round(img.naturalHeight*scale));
+          const c=document.createElement('canvas');c.width=w;c.height=h;
+          const ctx=c.getContext('2d');if(!ctx)break;
+          ctx.clearRect(0,0,w,h);ctx.drawImage(img,0,0,w,h);
+          const webp=c.toDataURL('image/webp',q),png=c.toDataURL('image/png');
+          const cand=webp.startsWith('data:image/webp')&&webp.length<png.length?webp:png;
+          if(cand.length<best.length)best=cand;
+          if(best.length<=10000)break;
+        }
+        resolve(best);
+      }catch{resolve(dataUrl);}
+    };
+    img.src=dataUrl;
+  });
+}
+function buildBrandShareUrl(brand=S.brand){
+  try{
+    const u=new URL(location.href);
+    u.searchParams.delete('brand');
+    u.hash='brand='+encodeBrandSharePayload(brand);
+    return u.toString();
+  }catch{
+    return location.href.split('#')[0]+'#brand='+encodeBrandSharePayload(brand);
+  }
+}
+let brandShareAppliedFromHash='';
+function syncBrandUrlHash(brand=S.brand){
+  try{
+    const isDefault=(brand?.name==='IT Helpdesk'&&(brand?.theme||'deskora')==='deskora'&&!(brand?.logo));
+    if(isDefault){
+      brandShareAppliedFromHash='';
+      if(location.hash.startsWith('#brand='))history.replaceState(null,'',location.pathname+location.search);
+      return;
+    }
+    const encoded=encodeBrandSharePayload(brand);
+    brandShareAppliedFromHash=encoded;
+    history.replaceState(null,'',location.pathname+location.search+'#brand='+encoded);
+  }catch{}
+}
+function applySharedBrandFromUrl(force=false){
+  const m=location.hash.match(/^#brand=([A-Za-z0-9\-_]+)/);
+  const raw=(m&&m[1])||new URLSearchParams(location.search).get('brand')||'';
+  if(!raw||(!force&&raw===brandShareAppliedFromHash))return false;
+  const decoded=decodeBrandSharePayload(raw);
+  if(!decoded)return false;
+  brandShareAppliedFromHash=raw;
+  S.brand={...S.brand,name:decoded.name||S.brand.name||'IT Helpdesk',theme:decoded.theme||S.brand.theme||'deskora',logo:typeof decoded.logo==='string'?decoded.logo:'',deskoraMigration:true,itHelpdeskMigration:true,platformThemeVersion:1};
+  save();
+  return true;
+}
+featureInitializers.push(()=>{applySharedBrandFromUrl(false);});
+window.addEventListener('hashchange',()=>{if(applySharedBrandFromUrl(true))render();});
+async function copyBrandShareUrl(text){
+  try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(text);return true;}}catch{}
+  try{const inp=document.getElementById('brand-share-url');if(inp){inp.focus();inp.select();if(document.execCommand('copy'))return true;}}catch{}
+  try{const ta=document.createElement('textarea');ta.value=text;ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();const ok=document.execCommand('copy');ta.remove();return ok;}catch{return false;}
+}
+let brandDraftLogo=null;
+appearance=function(){
+  brandDraftLogo=null;
+  const shareUrl=buildBrandShareUrl();
+  openModal('Branding',`<form id="brand-form" class="form brand-studio"><div class="brand-preview"><img id="brand-preview-img" src="${brandLogo()}" alt="Current brand logo"><div><strong id="brand-preview-name">${esc(S.brand.name)}</strong><p>Website · Mobile · Web · Admin</p></div></div><label>Business / product name<input name="name" required maxlength="50" value="${esc(S.brand.name)}" autocomplete="organization"></label><div><label for="brand-logo-upload">Logo</label><input id="brand-logo-upload" name="logo" type="file" accept="image/png,image/jpeg,image/webp"><p class="form-help">PNG, JPG or WebP · up to 1 MB. Automatically optimized for shareable links.</p></div>${S.brand.logo?'<label class="check-label"><input type="checkbox" name="resetLogo">Use the default IT Helpdesk logo</label>':''}<label>Theme for the entire platform<select name="theme">${[['deskora','IT Helpdesk · Forest & ivory (default)'],['blue','Blue & navy'],['teal','Teal & green'],['slate','Indigo & slate']].map(([id,t])=>`<option value="${id}" ${S.brand.theme===id?'selected':''}>${t}</option>`).join('')}</select></label><div class="brand-share-box" style="background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:14px;"><label for="brand-share-url" style="margin-bottom:8px;">Shareable branding link</label><div class="row gap8"><input id="brand-share-url" type="text" readonly value="${esc(shareUrl)}" onclick="this.select()" style="flex:1;min-width:0;font-size:12px;background:#fff;"><button type="button" class="btn" data-action="copy-brand-link" style="flex:none;white-space:nowrap;">Copy link</button></div><p class="form-help" style="margin-top:8px;">Anyone opening this link sees this business name, logo and theme across the whole site.</p></div><p class="small muted">Name, logo and theme apply to Website, Mobile, Web and Admin. Saving also updates the page URL so sharing the link shows your branding.</p><div class="dialog-actions"><button class="btn" type="button" data-action="save-copy-brand-link">Save &amp; copy link</button><button class="btn primary" type="submit">Save branding</button></div></form>`,true,'appearance');
+  const form=document.getElementById('brand-form');
+  if(form){
+    const updateLive=()=>{
+      const nm=String(form.elements.name?.value||'').trim()||'IT Helpdesk';
+      const th=form.elements.theme?.value||'deskora';
+      const rst=Boolean(form.elements.resetLogo?.checked);
+      const lg=rst?'':(brandDraftLogo!==null?brandDraftLogo:(S.brand.logo||''));
+      const pn=document.getElementById('brand-preview-name');if(pn)pn.textContent=nm;
+      const pi=document.getElementById('brand-preview-img');if(pi)pi.src=/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(lg)?lg:DESKORA_LOGO;
+      const su=document.getElementById('brand-share-url');if(su)su.value=buildBrandShareUrl({name:nm,theme:th,logo:lg});
+    };
+    form.addEventListener('input',updateLive);
+    form.addEventListener('change',async e=>{
+      if(e.target?.id==='brand-logo-upload'){
+        const f=e.target.files?.[0];
+        if(f&&f.size){
+          try{brandDraftLogo=await readBrandImage(f);if(form.elements.resetLogo)form.elements.resetLogo.checked=false;}
+          catch(err){brandDraftLogo=null;formError(form,err.message||'Could not read logo.');}
+        }else{brandDraftLogo=null;}
+      }
+      updateLive();
+    });
+  }
+};
 featureActions.appearance=appearance;
-function readBrandImage(file){return new Promise((resolve,reject)=>{if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>1048576||file.size===0)return reject(Error('Choose a PNG, JPG or WebP image under 1 MB.'));const reader=new FileReader();reader.onerror=()=>reject(Error('The image could not be read.'));reader.onload=()=>{const image=new Image();image.onerror=()=>reject(Error('This file is not a valid image.'));image.onload=()=>{if(image.naturalWidth<16||image.naturalHeight<16)return reject(Error('Choose an image at least 16 × 16 pixels.'));resolve(String(reader.result));};image.src=String(reader.result);};reader.readAsDataURL(file);});}
-featureForms['brand-form']=async(d,f,fd)=>{const name=String(d.name||'').trim();if(!name||name.length>50)throw Error('Enter a business name up to 50 characters.');if(!['deskora','blue','teal','slate'].includes(d.theme))throw Error('Choose a colour palette.');const file=fd.get('logo');let logo=S.brand.logo||'';const submit=f.querySelector('button[type="submit"]');if(submit)submit.disabled=true;try{if(file?.size&&fd.has('resetLogo'))throw Error('Choose a new logo or the default logo, not both.');if(fd.has('resetLogo'))logo='';else if(file?.size)logo=await readBrandImage(file);if(f.isConnected===false)return;S.brand={...S.brand,name,theme:d.theme,logo};closeModal(false);changed('Branding updated across all surfaces.');}finally{if(submit)submit.disabled=false;}};
+function readBrandImage(file){return new Promise((resolve,reject)=>{if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>1048576||file.size===0)return reject(Error('Choose a PNG, JPG or WebP image under 1 MB.'));const reader=new FileReader();reader.onerror=()=>reject(Error('The image could not be read.'));reader.onload=()=>{const image=new Image();image.onerror=()=>reject(Error('This file is not a valid image.'));image.onload=async()=>{if(image.naturalWidth<16||image.naturalHeight<16)return reject(Error('Choose an image at least 16 × 16 pixels.'));const compact=await compactBrandImageDataUrl(String(reader.result));resolve(compact);};image.src=String(reader.result);};reader.readAsDataURL(file);});}
+async function applyAndSaveBrandForm(f){
+  const fd=new FormData(f),d=Object.fromEntries(fd);
+  const name=String(d.name||'').trim();
+  if(!name||name.length>50)throw Error('Enter a business name up to 50 characters.');
+  if(!['deskora','blue','teal','slate'].includes(d.theme))throw Error('Choose a colour palette.');
+  const file=fd.get('logo');let logo=brandDraftLogo!==null?brandDraftLogo:(S.brand.logo||'');
+  if(file?.size&&fd.has('resetLogo'))throw Error('Choose a new logo or the default logo, not both.');
+  if(fd.has('resetLogo'))logo='';
+  else if(file?.size&&brandDraftLogo===null)logo=await readBrandImage(file);
+  else if(logo&&logo.length>10000)logo=await compactBrandImageDataUrl(logo);
+  if(f.isConnected===false)return null;
+  S.brand={...S.brand,name,theme:d.theme,logo,deskoraMigration:true,itHelpdeskMigration:true,platformThemeVersion:1};
+  syncBrandUrlHash(S.brand);
+  return buildBrandShareUrl(S.brand);
+}
+featureForms['brand-form']=async(d,f,fd)=>{const submit=f.querySelector('button[type="submit"]');if(submit)submit.disabled=true;try{const url=await applyAndSaveBrandForm(f);if(!url)return;closeModal(false);changed('Branding saved! Share the page URL or open Branding to copy the link.');}finally{if(submit)submit.disabled=false;}};
+async function handleBrandCopyAction(closeAfter){
+  const f=document.getElementById('brand-form');
+  if(!f){const url=buildBrandShareUrl();const ok=await copyBrandShareUrl(url);announce(ok?'Shareable branding link copied!':'Shareable link ready.');return;}
+  try{
+    const url=await applyAndSaveBrandForm(f);if(!url)return;
+    const su=document.getElementById('brand-share-url');if(su)su.value=url;
+    const ok=await copyBrandShareUrl(url);
+    if(closeAfter){closeModal(false);changed(ok?'Branding saved & shareable link copied!':'Branding saved! Copy link from Branding.');}
+    else{save();render(false);appearance();const su2=document.getElementById('brand-share-url');if(su2&&!ok){su2.focus();su2.select();}announce(ok?'Branding saved & link copied!':'Branding saved! Select and copy the link.');}
+  }catch(err){if(f.isConnected!==false)formError(f,err.message||'Please check branding fields.');else announce(err.message||'Could not save branding.');}
+}
+featureActions['copy-brand-link']=()=>handleBrandCopyAction(false);
+featureActions['save-copy-brand-link']=()=>handleBrandCopyAction(true);
 
 const brandRender=render;render=function(keep=true){brandRender(keep);document.title=S.brand.name+' · Support Workspace';};
 
