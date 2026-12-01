@@ -3166,6 +3166,47 @@ function b64UrlToBytes(raw){
   for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
   return bytes;
 }
+function stripWebpMetadata(bytes){
+  if(bytes.length<12)return bytes;
+  const s1=String.fromCharCode(bytes[0],bytes[1],bytes[2],bytes[3]);
+  const s2=String.fromCharCode(bytes[8],bytes[9],bytes[10],bytes[11]);
+  if(s1!=='RIFF'||s2!=='WEBP')return bytes;
+  const chunks=[];let pos=12,stripped=false;
+  while(pos+8<=bytes.length){
+    const fourcc=String.fromCharCode(bytes[pos],bytes[pos+1],bytes[pos+2],bytes[pos+3]);
+    const size=bytes[pos+4]|(bytes[pos+5]<<8)|(bytes[pos+6]<<16)|(bytes[pos+7]<<24);
+    const padded=size+(size&1);
+    if(size<0||pos+8+size>bytes.length)return bytes;
+    const end=Math.min(bytes.length,pos+8+padded);
+    if(fourcc==='ICCP'||fourcc==='EXIF'||fourcc==='XMP '){stripped=true;}
+    else{
+      const chunk=bytes.slice(pos,end);
+      if(fourcc==='VP8X'&&chunk.length>=12)chunk[8]=chunk[8]&~0x2C;
+      chunks.push(chunk);
+    }
+    pos=pos+8+padded;
+  }
+  if(!stripped)return bytes;
+  let totalSize=4;for(const c of chunks)totalSize+=c.length;
+  const out=new Uint8Array(8+totalSize);
+  out.set([0x52,0x49,0x46,0x46],0);
+  out[4]=totalSize&255;out[5]=(totalSize>>8)&255;out[6]=(totalSize>>16)&255;out[7]=(totalSize>>24)&255;
+  out.set([0x57,0x45,0x42,0x50],8);
+  let off=12;for(const c of chunks){out.set(c,off);off+=c.length;}
+  return out;
+}
+function cleanDataUrlMetadata(dataUrl){
+  const m=(dataUrl||'').match(/^data:(image\/(?:webp|png|jpeg));base64,([A-Za-z0-9+/=]+)$/);
+  if(!m||m[1]!=='image/webp')return dataUrl;
+  try{
+    const raw=atob(m[2]),bytes=new Uint8Array(raw.length);
+    for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
+    const cleaned=stripWebpMetadata(bytes);
+    if(cleaned.length>=bytes.length)return dataUrl;
+    let bin='';for(let i=0;i<cleaned.length;i++)bin+=String.fromCharCode(cleaned[i]);
+    return 'data:image/webp;base64,'+btoa(bin);
+  }catch{return dataUrl;}
+}
 function encodeBrandSharePayload(brand){
   const name=String(brand?.name||'IT Helpdesk').trim().slice(0,50);
   const tIdx=Math.max(0,BRAND_THEME_IDS.indexOf(brand?.theme||'deskora'));
@@ -3177,6 +3218,7 @@ function encodeBrandSharePayload(brand){
     if(mIdx>0){
       const raw=atob(m[2]);imgBytes=new Uint8Array(raw.length);
       for(let i=0;i<raw.length;i++)imgBytes[i]=raw.charCodeAt(i);
+      if(m[1]==='image/webp')imgBytes=stripWebpMetadata(imgBytes);
     }
   }
   const out=new Uint8Array(3+nameBytes.length+imgBytes.length);
@@ -3215,28 +3257,35 @@ function decodeBrandSharePayload(raw){
 }
 function compactBrandImageDataUrl(dataUrl){
   return new Promise(resolve=>{
-    if(!dataUrl||dataUrl.length<=1400)return resolve(dataUrl);
+    const cleanedInitial=cleanDataUrlMetadata(dataUrl);
+    if(!cleanedInitial||cleanedInitial.length<=700)return resolve(cleanedInitial);
     const img=new Image();
-    img.onerror=()=>resolve(dataUrl);
+    img.onerror=()=>resolve(cleanedInitial);
     img.onload=()=>{
       try{
-        const tries=[[72,0.72],[64,0.62],[52,0.52],[44,0.44]];
-        let best=dataUrl;
+        const tries=[[48,0.52],[40,0.44],[34,0.36],[28,0.30]];
+        let best=cleanedInitial;
         for(const [maxDim,q] of tries){
           const scale=Math.min(1,maxDim/Math.max(img.naturalWidth,img.naturalHeight));
           const w=Math.max(16,Math.round(img.naturalWidth*scale)),h=Math.max(16,Math.round(img.naturalHeight*scale));
           const c=document.createElement('canvas');c.width=w;c.height=h;
           const ctx=c.getContext('2d');if(!ctx)break;
           ctx.clearRect(0,0,w,h);ctx.drawImage(img,0,0,w,h);
-          const webp=c.toDataURL('image/webp',q),png=c.toDataURL('image/png');
-          const cand=webp.startsWith('data:image/webp')&&webp.length<png.length?webp:png;
+          const webp=cleanDataUrlMetadata(c.toDataURL('image/webp',q));
+          const png=c.toDataURL('image/png');
+          let cand=webp.startsWith('data:image/webp')&&webp.length<png.length?webp:png;
+          if(cand.length>850){
+            const c2=document.createElement('canvas');c2.width=w;c2.height=h;
+            const ctx2=c2.getContext('2d');
+            if(ctx2){ctx2.fillStyle='#ffffff';ctx2.fillRect(0,0,w,h);ctx2.drawImage(img,0,0,w,h);const jpg=c2.toDataURL('image/jpeg',q);if(jpg.startsWith('data:image/jpeg')&&jpg.length<cand.length)cand=jpg;}
+          }
           if(cand.length<best.length)best=cand;
-          if(best.length<=1600)break;
+          if(best.length<=750)break;
         }
         resolve(best);
-      }catch{resolve(dataUrl);}
+      }catch{resolve(cleanedInitial);}
     };
-    img.src=dataUrl;
+    img.src=cleanedInitial;
   });
 }
 function buildBrandShareUrl(brand=S.brand){
@@ -3267,7 +3316,11 @@ function applySharedBrandFromUrl(force=false){
   const m=location.hash.match(/^#(?:b|brand)=([A-Za-z0-9\-_]+)/);
   const qs=new URLSearchParams(location.search);
   const raw=(m&&m[1])||qs.get('b')||qs.get('brand')||'';
-  if(!raw||(!force&&raw===brandShareAppliedFromHash))return false;
+  if(!raw){
+    if(!location.hash)syncBrandUrlHash(S.brand);
+    return false;
+  }
+  if(!force&&raw===brandShareAppliedFromHash)return false;
   const decoded=decodeBrandSharePayload(raw);
   if(!decoded)return false;
   brandShareAppliedFromHash=raw;
@@ -3276,7 +3329,16 @@ function applySharedBrandFromUrl(force=false){
   return true;
 }
 featureInitializers.push(()=>{applySharedBrandFromUrl(false);});
+let brandCompactDone=false;
+featureInitializers.push(()=>{
+  if(brandCompactDone)return;brandCompactDone=true;
+  if(S.brand.logo&&S.brand.logo.length>850){
+    const prev=S.brand.logo;
+    compactBrandImageDataUrl(prev).then(c=>{if(c&&c!==prev&&c.length<prev.length){S.brand.logo=c;save();syncBrandUrlHash(S.brand);render(false);}});
+  }
+});
 window.addEventListener('hashchange',()=>{if(applySharedBrandFromUrl(true))render();});
+window.addEventListener('pageshow',()=>{if(!applySharedBrandFromUrl(false)&&(!location.hash||/^#(?:b|brand)=/.test(location.hash)))syncBrandUrlHash(S.brand);});
 async function copyBrandShareUrl(text){
   try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(text);return true;}}catch{}
   try{const ta=document.createElement('textarea');ta.value=text;ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();const ok=document.execCommand('copy');ta.remove();return ok;}catch{return false;}
@@ -3318,7 +3380,7 @@ async function applyAndSaveBrandForm(f){
   if(file?.size&&fd.has('resetLogo'))throw Error('Choose a new logo or the default logo, not both.');
   if(fd.has('resetLogo'))logo='';
   else if(file?.size&&brandDraftLogo===null)logo=await readBrandImage(file);
-  else if(logo&&logo.length>1600)logo=await compactBrandImageDataUrl(logo);
+  else if(logo&&logo.length>850)logo=await compactBrandImageDataUrl(logo);
   if(f.isConnected===false)return null;
   S.brand={...S.brand,name,theme:d.theme,logo,deskoraMigration:true,itHelpdeskMigration:true,platformThemeVersion:1};
   syncBrandUrlHash(S.brand);
