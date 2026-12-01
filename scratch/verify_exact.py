@@ -10,4 +10,3 @@ for fpath in ['helpdesk.html', 'product/helpdesk.html']:
     assert 'render();\n})();</script>' in text, "IIFE end missing!"
     assert 'initOffcanvasDirect' in text, "Offcanvas direct listener missing!"
     print("All assertions passed!")
-
