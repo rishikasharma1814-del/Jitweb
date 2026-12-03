@@ -3401,22 +3401,24 @@ function clearBrandShareUrl(){
 }
 async function publishBrandShare(brand){
   const payload=encodeBrandSharePayload(brand);
-  const fallback=new URL(brandSharePath,location.href);
-  fallback.hash='b='+payload;
   const response=await fetch(brandShareEndpoint,{
     method:'POST',
     headers:{'Content-Type':'application/json'},
     body:JSON.stringify({name:brand.name,payload})
   }).catch(()=>null);
-  if(response?.ok&&response.headers.get('Content-Type')?.includes('application/json')){
-    const {slug}=await response.json();
-    if(typeof slug==='string'&&slug){
-      const url=new URL(brandSharePath+'/'+encodeURIComponent(slug),location.href);
-      const page=await fetch(url,{method:'HEAD',redirect:'error',cache:'no-store'}).catch(()=>null);
-      if(page?.ok&&page.headers.get('Content-Type')?.includes('text/html'))return url.href;
-    }
+  if(!response?.headers.get('Content-Type')?.includes('application/json')){
+    throw Error('The branding publishing service is unavailable.');
   }
-  return fallback.href;
+  const result=await response.json().catch(()=>null);
+  if(!response.ok||typeof result?.slug!=='string'||!result.slug){
+    throw Error(result?.error||'Could not publish the branding link.');
+  }
+  const url=new URL(brandSharePath+'/'+encodeURIComponent(result.slug),location.href);
+  const page=await fetch(url,{redirect:'error',cache:'no-store'}).catch(()=>null);
+  const available=page?.ok&&page.headers.get('Content-Type')?.includes('text/html');
+  await page?.body?.cancel().catch(()=>{});
+  if(!available)throw Error('The custom branding URL is unavailable on this server.');
+  return url.href;
 }
 function restoreSavedBrandPath(){
   const url=new URL(location.href);
