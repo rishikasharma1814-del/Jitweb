@@ -2,6 +2,22 @@
 <html lang="en">
 
 <head>
+  <script>
+    if (/^\/product\/helpdesk\/[^/]+\/?$/.test(location.pathname)) {
+      document.documentElement.hidden = true;
+      fetch('/helpdesk.html').then(response => {
+        if (!response.ok) throw Error('Could not load IT Helpdesk.');
+        return response.text();
+      }).then(html => {
+        document.open();
+        document.write(html);
+        document.close();
+        document.documentElement.hidden = false;
+      }).catch(() => {
+        document.documentElement.hidden = false;
+      });
+    }
+  </script>
   <!-- Google tag (gtag.js) -->
   <script async src="https://www.googletagmanager.com/gtag/js?id=AW-18496362777"></script>
   <script>
