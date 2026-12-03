@@ -3399,56 +3399,33 @@ function clearBrandShareUrl(){
   if(url.href!==location.href)history.replaceState(history.state,'',url);
   brandShareAppliedFromHash='';
 }
-function previewBrandLink(brand,payload){
-  const base=brand.name.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu,'-').replace(/^-|-$/g,'')||'helpdesk';
-  let slug=base;
-  for(let suffix=2;;suffix++){
-    const key=previewBrandKeyPrefix+slug;
-    const existing=localStorage.getItem(key);
-    if(existing===null||existing===payload){
-      if(existing===null)localStorage.setItem(key,payload);
-      const url=new URL(location.href);
-      url.searchParams.delete('brand');
-      url.searchParams.delete('b');
-      url.pathname=brandSharePath+'/'+encodeURIComponent(slug);
-      url.hash='';
-      return {url:url.href,preview:true};
-    }
-    slug=base+'-'+suffix;
-  }
-}
 async function publishBrandShare(brand){
   const payload=encodeBrandSharePayload(brand);
+  const fallback=new URL(brandSharePath,location.href);
+  fallback.hash='b='+payload;
   const response=await fetch(brandShareEndpoint,{
     method:'POST',
     headers:{'Content-Type':'application/json'},
     body:JSON.stringify({name:brand.name,payload})
-  });
-  if(!response.headers.get('Content-Type')?.includes('application/json')){
-    return previewBrandLink(brand,payload);
+  }).catch(()=>null);
+  if(response?.ok&&response.headers.get('Content-Type')?.includes('application/json')){
+    const {slug}=await response.json();
+    if(typeof slug==='string'&&slug){
+      const url=new URL(brandSharePath+'/'+encodeURIComponent(slug),location.href);
+      const page=await fetch(url,{method:'HEAD',redirect:'error',cache:'no-store'}).catch(()=>null);
+      if(page?.ok&&page.headers.get('Content-Type')?.includes('text/html'))return url.href;
+    }
   }
-  if(!response.ok)throw Error('Could not create the branding link.');
-  const {slug}=await response.json();
-  if(typeof slug!=='string'||!slug)throw Error('Could not create the branding link.');
-  return {url:new URL(brandSharePath+'/'+encodeURIComponent(slug),location.origin).href,preview:false};
+  return fallback.href;
 }
 function restoreSavedBrandPath(){
   const url=new URL(location.href);
   if(!['/product/helpdesk','/product/helpdesk/','/product/helpdesk.html','/helpdesk','/helpdesk/','/helpdesk.html'].includes(url.pathname)
     ||url.hash||url.searchParams.has('brand')||url.searchParams.has('b'))return;
   try{
-    let path=localStorage.getItem(savedBrandPathKey);
-    if(path===null){
-      const payload=encodeBrandSharePayload(S.brand);
-      for(let index=0;index<localStorage.length;index++){
-        const key=localStorage.key(index);
-        if(key?.startsWith(previewBrandKeyPrefix)&&localStorage.getItem(key)===payload){
-          path=brandSharePath+'/'+encodeURIComponent(key.slice(previewBrandKeyPrefix.length));
-          break;
-        }
-      }
-    }
-    if(!/^\/product\/helpdesk\/[^/?#]+$/.test(path||''))return;
+    const path=localStorage.getItem(savedBrandPathKey);
+    const match=path?.match(/^\/product\/helpdesk\/([^/?#]+)$/);
+    if(!match||localStorage.getItem(previewBrandKeyPrefix+decodeURIComponent(match[1])))return;
     url.pathname=path;
     history.replaceState(history.state,'',url);
   }catch{}
@@ -3563,7 +3540,7 @@ async function saveBranding(f,copyLink){
   try{
     const brand=await readBrandForm(f);
     if(!brand)return;
-    const {url,preview}=await publishBrandShare(brand);
+    const url=await publishBrandShare(brand);
     if(!f.isConnected)return;
     history.replaceState(history.state,'',url);
     S.brand=brand;
@@ -3571,8 +3548,7 @@ async function saveBranding(f,copyLink){
     const copied=copyLink&&await copyBrandShareUrl(url);
     closeModal(false);
     let message='Branding saved.';
-    if(preview)message=copied?'Preview link copied. It opens in this browser only.':'Preview branding saved in this browser.';
-    else if(copyLink)message=copied?'Branding saved & share link copied!':'Branding saved! Copy the link from the address bar.';
+    if(copyLink)message=copied?'Branding saved & share link copied!':'Branding saved! Copy the link from the address bar.';
     audit('workspace','Branding saved');
     changed(message);
   }catch(err){

@@ -69,6 +69,11 @@
   status = 200
 
 [[redirects]]
+  from = "/product/helpdesk/:slug"
+  to = "/helpdesk.html"
+  status = 200
+
+[[redirects]]
   from = "/helpdesk"
   to = "/helpdesk.html"
   status = 200

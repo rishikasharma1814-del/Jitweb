@@ -30,6 +30,10 @@
       "destination": "/helpdesk.html"
     },
     {
+      "source": "/product/helpdesk/:slug",
+      "destination": "/helpdesk.html"
+    },
+    {
       "source": "/helpdesk",
       "destination": "/helpdesk.html"
     },
