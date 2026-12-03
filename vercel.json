@@ -22,19 +22,11 @@
       "destination": "/contact.html"
     },
     {
-      "source": "/helpdesk-brand.php",
-      "destination": "/api/helpdesk-brand"
-    },
-    {
       "source": "/product/helpdesk",
       "destination": "/helpdesk.html"
     },
     {
       "source": "/product/helpdesk/",
-      "destination": "/helpdesk.html"
-    },
-    {
-      "source": "/product/helpdesk/:slug",
       "destination": "/helpdesk.html"
     },
     {
