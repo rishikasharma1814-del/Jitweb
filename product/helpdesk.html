@@ -3399,24 +3399,6 @@ function clearBrandShareUrl(){
   if(url.href!==location.href)history.replaceState(history.state,'',url);
   brandShareAppliedFromHash='';
 }
-function previewBrandLink(brand,payload){
-  const base=brand.name.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu,'-').replace(/^-|-$/g,'')||'helpdesk';
-  let slug=base;
-  for(let suffix=2;;suffix++){
-    const key=previewBrandKeyPrefix+slug;
-    const existing=localStorage.getItem(key);
-    if(existing===null||existing===payload){
-      if(existing===null)localStorage.setItem(key,payload);
-      const url=new URL(location.href);
-      url.searchParams.delete('brand');
-      url.searchParams.delete('b');
-      url.pathname=brandSharePath+'/'+encodeURIComponent(slug);
-      url.hash='';
-      return {url:url.href,preview:true};
-    }
-    slug=base+'-'+suffix;
-  }
-}
 async function publishBrandShare(brand){
   const payload=encodeBrandSharePayload(brand);
   const response=await fetch(brandShareEndpoint,{
@@ -3424,13 +3406,12 @@ async function publishBrandShare(brand){
     headers:{'Content-Type':'application/json'},
     body:JSON.stringify({name:brand.name,payload})
   });
-  if(!response.headers.get('Content-Type')?.includes('application/json')){
-    return previewBrandLink(brand,payload);
+  if(!response.ok||!response.headers.get('Content-Type')?.includes('application/json')){
+    throw Error('Could not publish the branding link. Please try again.');
   }
-  if(!response.ok)throw Error('Could not create the branding link.');
   const {slug}=await response.json();
   if(typeof slug!=='string'||!slug)throw Error('Could not create the branding link.');
-  return {url:new URL(brandSharePath+'/'+encodeURIComponent(slug),location.origin).href,preview:false};
+  return new URL(brandSharePath+'/'+encodeURIComponent(slug),location.origin).href;
 }
 function restoreSavedBrandPath(){
   const url=new URL(location.href);
@@ -3563,16 +3544,14 @@ async function saveBranding(f,copyLink){
   try{
     const brand=await readBrandForm(f);
     if(!brand)return;
-    const {url,preview}=await publishBrandShare(brand);
+    const url=await publishBrandShare(brand);
     if(!f.isConnected)return;
     history.replaceState(history.state,'',url);
     S.brand=brand;
     try{localStorage.setItem(savedBrandPathKey,new URL(url).pathname);}catch{}
     const copied=copyLink&&await copyBrandShareUrl(url);
     closeModal(false);
-    let message='Branding saved.';
-    if(preview)message=copied?'Preview link copied. It opens in this browser only.':'Preview branding saved in this browser.';
-    else if(copyLink)message=copied?'Branding saved & share link copied!':'Branding saved! Copy the link from the address bar.';
+    const message=copied?'Branding saved & share link copied!':'Branding saved! Copy the public link from the address bar.';
     audit('workspace','Branding saved');
     changed(message);
   }catch(err){

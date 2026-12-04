@@ -22,6 +22,14 @@
       "destination": "/contact.html"
     },
     {
+      "source": "/helpdesk-brand.php",
+      "destination": "/api/helpdesk-brand"
+    },
+    {
+      "source": "/product/helpdesk/:slug",
+      "destination": "/helpdesk"
+    },
+    {
       "source": "/product/helpdesk",
       "destination": "/helpdesk.html"
     },
