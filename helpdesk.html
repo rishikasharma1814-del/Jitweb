@@ -3564,7 +3564,7 @@ async function saveBranding(f,copyLink){
 featureForms['brand-form']=(data,form)=>saveBranding(form,false);
 featureActions['save-copy-brand-link']=()=>saveBranding(document.getElementById('brand-form'),true);
 
-const brandRender=render;render=function(keep=true){brandRender(keep);document.title=S.brand.name+' · Support Workspace';$('link[rel="icon"]').href=brandLogo();$$('.header__logo img, .offcanvas__logo img').forEach(img=>{img.src=brandLogo();img.alt=S.brand.name+' logo';});if(UI.surface==='admin'&&$('#outlook-meetings'))void meetingSyncOutlook().then(meetingRenderOutlook);};
+const brandRender=render;render=function(keep=true){brandRender(keep);document.title=S.brand.name+' · Support Workspace';$('link[rel="icon"]').href=brandLogo();if(UI.surface==='admin'&&$('#outlook-meetings'))void meetingSyncOutlook().then(meetingRenderOutlook);};
 
 // Adopt the new default once; later theme choices are always preserved.
 featureInitializers.push(()=>{if(!S.brand.platformThemeVersion){S.brand.theme='deskora';S.brand.platformThemeVersion=1;}});
