@@ -61,5 +61,11 @@
       "source": "/business-coaching",
       "destination": "/business-coaching.html"
     }
+  ],
+  "crons": [
+    {
+      "path": "/api/helpdesk-reminders",
+      "schedule": "0 9 * * *"
+    }
   ]
 }
