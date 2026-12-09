@@ -2630,15 +2630,8 @@ function meetingRange(a){const start=meetingUTC(a.date,a.time,a.timezone||S.meet
 function meetingConflicts(date,time,duration,tech,exclude='',zone=S.meetingSettings.timezone){const start=meetingUTC(date,time,zone),end=start+duration*60000,buffer=S.meetingSettings.buffer*60000;if(!Number.isFinite(start))return true;return S.appointments.some(a=>a.id!==exclude&&['Confirmed','Requested'].includes(a.status)&&(a.tech===tech||!a.tech||a.tech==='To be confirmed')&&(()=>{const r=meetingRange(a);return start<r.end+buffer&&end+buffer>r.start})())}
 let outlookCalendar={source:'pending',busy:[]},outlookRequest;
 function meetingSyncOutlook(){
-  if(outlookRequest)return outlookRequest;
-  outlookRequest=(async()=>{try{
-    const response=await fetch('/helpdesk-calendar.php',{cache:'no-store',signal:AbortSignal.timeout(12000)});
-    if(!response.ok)throw Error('Calendar request failed');
-    const result=await response.json();
-    if(!['outlook','unconfigured'].includes(result.source)||!Array.isArray(result.busy)||!result.busy.every(block=>Array.isArray(block)&&Number.isFinite(block[0])&&Number.isFinite(block[1])&&block[0]<block[1]))throw Error('Invalid calendar response');
-    outlookCalendar=result;
-  }catch{outlookCalendar={source:'error',busy:[]};}finally{outlookRequest=null;}})();
-  return outlookRequest;
+  outlookCalendar={source:'unconfigured',busy:[]};
+  return Promise.resolve();
 }
 function meetingCalendarMessage(){return {pending:'Checking Outlook availability?',error:'Outlook is temporarily unavailable. Reopen the booking form to retry.',unconfigured:'Outlook is not connected. Showing sample availability.',outlook:'Availability checked against Outlook.'}[outlookCalendar.source]}
 function meetingRenderOutlook(){
